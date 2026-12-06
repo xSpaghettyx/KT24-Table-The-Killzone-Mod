@@ -759,9 +759,20 @@ function onWeaponAttack(player, value, id)
     local w = cache.weapons[index]
     local operativeName = cache.operative or "UNKNOWN OPERATIVE"
 
-    local msg = operativeName .. " attacks using " .. w.name .. ", " .. w.atk .. " attacks"
+    local weaponNameMsg =
+        "▶ " .. operativeName .. " attacks using " .. w.name .. ":"
+    local weaponStatsMsg =
+        "[ff9800]ATK  HIT  DMG  WR[-]\n" ..
+        string.format("  %-5s %-5s %-5s %-5s\n",
+            tostring(w.atk or "-"),
+            tostring(w.hit or "-"),
+            tostring(w.dmg or "-"),
+            tostring(w.wr or "-")
+        ) ..
+        "[ff9800]--------------------[-]"
 
-    Player[player.color].broadcast(msg, player.color)
+    broadcastToAll(weaponNameMsg, player.color)
+    print(weaponStatsMsg)
 
     local roller
     for _, obj in ipairs(getAllObjects()) do
