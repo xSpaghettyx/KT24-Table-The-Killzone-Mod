@@ -106,7 +106,11 @@ defaultSettings = [[{
       "maxEach":0,
       "VPs":[
         "Crit Op 1",
-        "Crit Op 2"
+        "Crit Op 2",
+        "Crit Op 3",
+        "Crit Op 4",
+        "Crit Op 5",
+        "Crit Op 6"
       ]
     },
     "tacop": {
@@ -114,7 +118,11 @@ defaultSettings = [[{
       "maxEach":0,
       "VPs":[
         "Tac Op 1",
-        "Tac Op 2"
+        "Tac Op 2",
+        "Tac Op 3",
+        "Tac Op 4",
+        "Tac Op 5",
+        "Tac Op 6"
       ],
       "options": []
     },
@@ -260,21 +268,27 @@ end
 function refresh()
   for p, uiid in pairs(players) do
     local player = Player[p]
-    if player.seated then
+
+    if player and player.seated and player.steam_name ~= "" then
       playerNames[p] = player.steam_name
+
       if rules.packet.autoPromote and not (player.host or player.promoted) then
         player.promote()
       end
-    else
+    elseif playerNames[p] == nil then
       playerNames[p] = p
     end
-    setUIValue(uiid, playerNames[p])
+
+    setUIValue(uiid, playerNames[p] or p)
+
     local color = Color.fromString(p)
     local color1 = color:lerp(Color(1, 1, 1), 0.25)
     local color2 = color:lerp(Color(1, 1, 1), 0.6)
-    setUIAttribute(uiid.."_panel", "color", "#"..color1:toHex())
-    setUIAttribute(uiid.."_panel2", "color", "#"..color2:toHex())
+
+    setUIAttribute(uiid.."_panel", "color", "#" .. color1:toHex())
+    setUIAttribute(uiid.."_panel2", "color", "#" .. color2:toHex())
   end
+
   refreshAll()
   updateInitiativeUI()
 end
@@ -501,112 +515,217 @@ end
 
 function buildNameplate(x, y, w, h, player)
   local playerc = rules.packet.players[player]
+
   local ch = {{
     tag="Text",
     attributes={
       class="steamName",
       id=paramPlayer[player],
-      color= string.format("#%s", Color.fromString(playerc):toHex())
+      color=string.format(
+        "#%s",
+        Color.fromString(playerc):toHex()
+      )
     },
-    value=playerc
+    value=playerNames[playerc] or playerc
   }}
+
   return {
     tag="Panel",
     attributes={
       class="bkgPanel",
       rectAlignment="UpperLeft",
-      width = w,
-      height = h,
-      offsetXY = string.format("%f %f", tostring(x), tostring(y))
+      width=w,
+      height=h,
+      offsetXY=string.format(
+        "%f %f",
+        tostring(x),
+        tostring(y)
+      )
     },
     children=ch
   }
 end
 
-function insertOpCel(t, x, y, w, h, op, op_type, rule, round, player)
-  table.insert(t,{
-        tag="Panel",
+function insertOpCel(t, x, y, w, h, round, op, op_type, player)
+
+    local earned = 0
+    local scoreTable = scoring[player][op_type].score
+
+    for rule = 1, #scoreTable do
+        if scoreTable[rule][round] then
+            earned = earned + 1
+        end
+    end
+
+    local children = {}
+
+    table.insert(children,{
+        tag="Text",
         attributes={
-          rectAlignment="UpperLeft",
-          width = w,
-          height = h,
-          offsetXY = string.format("%f %f", tostring(x), tostring(y))
+            rectAlignment="UpperCenter",
+            width=w,
+            height=30,
+            fontSize=24,
+            color="#ff8400",
+            offsetXY="0 0"
         },
-        children={
-          {
-            tag="Text",
-            attributes={
-              rectAlignment="UpperLeft",
-              width = w,
-              height = 32,
-              offsetXY = "0 0"
-            },
-            value=op.VPs[rule]
-          },
-          {
+        value=(op_type == "critop" and "Crit Op" or "Tac Op")
+    })
+
+    local iconSize = 60
+    local spacing = 3
+
+    if earned == 0 then
+
+        table.insert(children,{
             tag="Image",
             attributes={
-              onClick="onOpPressed",
-              id=atrOp(op_type, player, rule, round,"toggle"),
-              rectAlignment="UpperCenter",
-              class="scoreToggle",
-              width=w,
-              height=h - 36,
-              offsetXY= string.format("0 %f", tostring(-32))
+                image="primaryOff",
+                rectAlignment="MiddleCenter",
+                width=iconSize,
+                height=iconSize,
+                offsetXY="0 -15",
+                color="#FFFFFF20"
             }
-          }
+        })
+
+    else
+
+        local totalWidth =
+            earned * iconSize +
+            (earned - 1) * spacing
+
+        local startX =
+            -(totalWidth / 2) +
+            (iconSize / 2)
+
+        for i = 1, earned do
+
+            table.insert(children,{
+                tag="Image",
+                attributes={
+                    image="primaryOn",
+                    rectAlignment="MiddleCenter",
+                    width=iconSize,
+                    height=iconSize,
+                    offsetXY=string.format(
+                        "%f -15",
+                        startX + (i - 1) * (iconSize + spacing)
+                    )
+                }
+            })
+
+        end
+
+    end
+
+    table.insert(children,{
+        tag="Button",
+        attributes={
+            onClick="onOpPressed",
+            id=string.format(
+                "kts__%s_player%d_%d",
+                op_type,
+                player,
+                round
+            ),
+            rectAlignment="UpperLeft",
+            width=w,
+            height=h,
+            colors="#00000000|#00000000|#00000000|#00000000",
+            text=""
         }
-      } )
+    })
+
+    table.insert(t,{
+        tag="Panel",
+        attributes={
+            class="bkgPanel",
+            rectAlignment="UpperLeft",
+            width=w,
+            height=h,
+            offsetXY=string.format("%f %f", x, y)
+        },
+        children=children
+    })
 end
 
 function insertOpVps(ch, x, y, w, round, op, op_type, player, gap)
-  local vps = #op.VPs
-  local cols = math.min(vps, rules.art.gui.scoreboard.primaryColumns)
-  local rows = math.ceil(vps/cols)
-  local celw = math.floor(w/cols)
-  local celh = 100
-  local pch = {}
-  local h = celh * rows
 
-  for i=1,rows do
-    local rcols = math.min(cols, vps-(i-1)*cols)
-    local rofs = (cols - rcols)*celw*0.5
-    for j=1,rcols do
-      local rule = ((i-1)*cols + j)
-      insertOpCel(pch, celw*(j-1) + rofs, -celh*(i-1), celw, celh, op, op_type, rule, round, player)
-    end
-  end
+    local h = 100
+    local pch = {}
 
-  table.insert(ch, {
-    tag="Panel",
-    attributes={
-      class="bkgPanel",
-      rectAlignment="UpperLeft",
-      width = w,
-      height = h,
-      offsetXY = string.format("%f %f", tostring(x), tostring(y))
-    },
-    children=pch
-  })
-  return h
+    insertOpCel(
+        pch,
+        0,
+        0,
+        w,
+        h,
+        round,
+        op,
+        op_type,
+        player
+    )
+
+    table.insert(ch,{
+        tag="Panel",
+        attributes={
+            class="bkgPanel",
+            rectAlignment="UpperLeft",
+            width=w,
+            height=h,
+            offsetXY=string.format("%f %f", x, y)
+        },
+        children=pch
+    })
+
+    return h
 end
 
 function buildOpRow(t, uy, x, y, w, round, op, op_type, gap)
-  local ch={}
-  local primaryHeight = insertOpVps(ch, 0, 0, (w-gap)/2, round, op, op_type, 1)
-  local h=primaryHeight
-  insertOpVps(ch, (w-gap)/2 + gap, 0, (w-gap)/2, round, op, op_type, 2)
-  table.insert(t, {
-    tag="Panel",
-    attributes={
-      rectAlignment="UpperLeft",
-      width = w,
-      height = h,
-      offsetXY = string.format("%f %f", tostring(x), tostring(y-uy))
-    },
-    children=ch
-  })
-  return h + uy-y
+    local ch = {}
+
+    local primaryHeight =
+        insertOpVps(
+            ch,
+            0,
+            0,
+            (w-gap)/2,
+            round,
+            op,
+            op_type,
+            1
+        )
+
+    local h = primaryHeight
+
+    insertOpVps(
+        ch,
+        (w-gap)/2 + gap,
+        0,
+        (w-gap)/2,
+        round,
+        op,
+        op_type,
+        2
+    )
+
+    table.insert(t,{
+        tag="Panel",
+        attributes={
+            rectAlignment="UpperLeft",
+            width=w,
+            height=h,
+            offsetXY=string.format(
+                "%f %f",
+                tostring(x),
+                tostring(y-uy)
+            )
+        },
+        children=ch
+    })
+
+    return h + uy - y
 end
 
 function buildInitiativeRow(t, uy, x, y, w, h, round)
@@ -2259,11 +2378,58 @@ function toggleOp(op_type, pl, rule, round)
   return true
 end
 
-function onOpPressed(player, val, id)
-  local op_type, pl, rule, round = string.gmatch(id, "(%a+)_player(%d+)_(%d+)_(%d+)")()
-  if not toggleOp(op_type, tonumber(pl), tonumber(rule), tonumber(round)) then
-    showMaxRecordMessage(player)
-  end
+function onOpPressed(player, value, id)
+    local op_type, pl, round =
+        string.match(id, "kts__([%a_]+)_player(%d+)_(%d+)")
+
+    if not op_type then return end
+
+    pl = tonumber(pl)
+    round = tonumber(round)
+
+    local scoreTable = scoring[pl][op_type].score
+
+    if value == "-1" then
+
+        local totalScore = 0
+
+        for rule = 1, #scoreTable do
+            for r = 1, rules.scoring.maxRounds do
+                if scoreTable[rule][r] then
+                    totalScore = totalScore + 1
+                end
+            end
+        end
+
+        if totalScore >= rules.scoring[op_type].max then
+            return
+        end
+
+        for rule = 1, #scoreTable do
+            if not scoreTable[rule][round] then
+                scoreTable[rule][round] = true
+
+                refreshPrimaryOpScore(pl)
+                updateScoreUI(pl)
+                buildUI()
+                return
+            end
+        end
+
+    elseif value == "-2" then
+
+        for rule = #scoreTable, 1, -1 do
+            if scoreTable[rule][round] then
+                scoreTable[rule][round] = false
+
+                refreshPrimaryOpScore(pl)
+                updateScoreUI(pl)
+                buildUI()
+                return
+            end
+        end
+
+    end
 end
 
 function setInitiativeUI(pl, round, value)
